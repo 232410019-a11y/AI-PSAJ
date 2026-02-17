@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Image Recognition (Upload)</title>
+
+<!-- TensorFlow & Teachable Machine -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.12.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #f2f2f2;
+    padding: 20px;
+    text-align: center;
+}
+.box {
+    background: white;
+    padding: 15px;
+    max-width: 360px;
+    margin: auto;
+    border-radius: 8px;
+}
+img {
+    width: 100%;
+    margin-top: 10px;
+    border-radius: 6px;
+}
+#result {
+    margin-top: 10px;
+    font-size: 16px;
+}
+.note {
+    font-size: 12px;
+    color: #666;
+    margin-top: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="box">
+    <h3>Image Recognition</h3>
+
+    <input id="File"type="file" accept="image/*" onchange="predictImage(event)">
+    <img id="preview">
+    <button type="button" onclick="init()">Detect by Camera</button>
+    <div id="webcam-container"></div>
+
+    <div id="result"></div>
+</div>
+
+<script>
+let bycam = 0;
+let byfile = 0;
+const image = document.getElementById("preview");
+const canvas = document.getElementById("webcam-container");
+const MODEL_URL = "https://teachablemachine.withgoogle.com/models/Zo6-z4VX0/";
+let looprun = false;
+
+let model, webcam, labelContainer, maxPredictions;
+
+// Load model
+async function loadModel() {
+    try {
+        model = await tmImage.load(
+            MODEL_URL + "model.json",
+            MODEL_URL + "metadata.json"
+        );
+        console.log("Model loaded");
+    } catch (e) {
+        alert("Gagal load model");
+        console.error(e);
+    }
+}
+loadModel();
+
+async function init() {
+        const modelURL = MODEL_URL + "model.json";
+        const metadataURL = MODEL_URL + "metadata.json";
+        image.hidden = true;
+        canvas.hidden = false;
+        looprun = true
+
+        model = await tmImage.load(modelURL, metadataURL);
+        maxPredictions = model.getTotalClasses();
+
+        // Convenience function to setup a webcam
+        const flip = true; // whether to flip the webcam
+        webcam = new tmImage.Webcam(200, 200, flip); // width, height, flip
+        await webcam.setup(); // request access to the webcam
+        await webcam.play();
+        window.requestAnimationFrame(loop);
+        document.getElementById("webcam-container").appendChild(webcam.canvas);
+        labelContainer = document.getElementById("result");
+    }
+
+async function loop() {
+    if (looprun) {
+        webcam.update(); // update the webcam frame
+        await predict();
+        window.requestAnimationFrame(loop);
+    }
+}
+
+ async function predict() {
+        if (!model) {
+            alert("Model belum siap");
+            return;
+        }
+        const prediction = await model.predict(webcam.canvas);
+        const best = prediction.reduce((a, b) =>
+            a.probability > b.probability ? a : b
+        );
+        for (let i = 0; i < maxPredictions; i++) {
+            const classPrediction =
+                prediction[i].className + ": " + prediction[i].probability.toFixed(2);
+            labelContainer.innerHTML = `<b>${best.className}</b><br>
+             ${(best.probability * 100).toFixed(2)}%`;;
+        }
+ }
+
+async function predictImage(event) {
+    if (!model) {
+        alert("Model belum siap");
+        return;
+    }
+    image.hidden = false;
+    canvas.hidden = true;
+    canvas.innerHTML = "";
+    looprun = false;
+    const img = document.getElementById("preview");
+    img.src = URL.createObjectURL(event.target.files[0]);
+
+    img.onload = async () => {
+        const predictions = await model.predict(img);
+
+        const best = predictions.reduce((a, b) =>
+            a.probability > b.probability ? a : b
+        );
+
+        document.getElementById("result").innerHTML =
+            `<b>${best.className}</b><br>
+             ${(best.probability * 100).toFixed(2)}%`;
+    };
+}
+</script>
+
+</body>
+</html>
